@@ -1,0 +1,48 @@
+name: Verify Artificial Analysis v3 migration
+on:
+  push:
+    branches: [codex/migrate-aa-performance-v3]
+permissions:
+  contents: read
+jobs:
+  verify:
+    if: github.repository == 'happys2333/AI-ladder'
+    timeout-minutes: 8
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@v6
+        with:
+          python-version: '3.11'
+      - run: pip install -r api/requirements.txt
+      - run: python -m unittest discover -s tests -p "test_*.py"
+      - name: Generate and check a private runner-only snapshot
+        env:
+          ARTIFICIAL_ANALYSIS_API_KEY: ${{ secrets.ARTIFICIAL_ANALYSIS_API_KEY }}
+          LLM_STATS_KEY: ${{ secrets.LLM_STATS_KEY }}
+          ARTIFICIAL_ANALYSIS_API_URL: ${{ vars.ARTIFICIAL_ANALYSIS_API_URL || 'https://artificialanalysis.ai/api/v2/language/models/free' }}
+          ARTIFICIAL_ANALYSIS_MODEL_LIMIT: '700'
+        run: |
+          python api/artificial_analysis.py --output "$RUNNER_TEMP/aa-v3.json"
+          python - "$RUNNER_TEMP/aa-v3.json" <<'PY'
+          import json, math, sys
+          with open(sys.argv[1], encoding="utf-8") as f:
+              data = json.load(f)
+          def measured(value):
+              return type(value) in (int, float) and math.isfinite(value)
+          models = data["models"]
+          v3 = [m for m in models if m["meta"].get("performanceSchema") == "performance_v3"]
+          totals = {
+              "models": len(models),
+              "overall": sum(measured(m["scores"].get("overall")) for m in models),
+              "speed": sum(measured(m["scores"].get("speed")) for m in v3),
+              **{key: sum(measured(m["meta"].get(key)) for m in v3) for key in
+                 ("tokensPerSecond", "timeToFirstTokenSeconds", "timeToFirstAnswerTokenSeconds")},
+          }
+          cats = [c["key"] for c in data["categories"]]
+          print(json.dumps({"generatedAt": data["generatedAt"], "categories": cats, "counts": totals}))
+          if not all(totals.values()) or not {"overall", "speed"}.issubset(cats):
+              raise SystemExit("Incomplete v3 data; do not deploy")
+          PY
