@@ -2,6 +2,11 @@ name: Update Artificial Analysis LLMs
 
 on:
   workflow_dispatch:
+  push:
+    branches: [main]
+    paths:
+      - 'api/scripts/generate_artificial_analysis.py'
+      - '.github/workflows/update-artificial-analysis.yml'
   schedule:
     # Runs at 10:05 Asia/Shanghai (02:05 UTC) to stagger with exchange rates.
     - cron: '5 2 * * *'
@@ -15,6 +20,7 @@ env:
 
 jobs:
   update-artificial-analysis:
+    if: github.ref == 'refs/heads/main'
     runs-on: ubuntu-latest
     permissions:
       contents: write
@@ -43,6 +49,28 @@ jobs:
           ARTIFICIAL_ANALYSIS_API_URL: ${{ vars.ARTIFICIAL_ANALYSIS_API_URL || 'https://artificialanalysis.ai/api/v2/language/models/free' }}
           ARTIFICIAL_ANALYSIS_MODEL_LIMIT: '700'
         run: python api/artificial_analysis.py
+
+      - name: Validate measured leaderboard fields before publishing
+        run: |
+          python - <<'PY'
+          import json, math
+          with open("public/data/artificial-analysis-llms.json", encoding="utf-8") as f:
+              data = json.load(f)
+          def measured(value):
+              return type(value) in (int, float) and math.isfinite(value)
+          models = data["models"]
+          keys = ("tokensPerSecond", "timeToFirstTokenSeconds", "timeToFirstAnswerTokenSeconds")
+          counts = {
+              "models": len(models),
+              "overall": sum(measured(m["scores"].get("overall")) for m in models),
+              "speed": sum(measured(m["scores"].get("speed")) for m in models),
+              **{k: sum(measured(m["meta"].get(k)) for m in models) for k in keys},
+          }
+          cats = [c["key"] for c in data["categories"]]
+          print(json.dumps({"generatedAt": data["generatedAt"], "categories": cats, "counts": counts}))
+          if not all(counts.values()) or not {"overall", "speed"}.issubset(cats):
+              raise SystemExit("Incomplete leaderboard; preserving the published snapshot")
+          PY
 
       - name: Commit updated JSON if changed
         run: |
