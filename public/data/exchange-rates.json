@@ -2,14 +2,14 @@
   "sourceName": "European Central Bank",
   "source": "https://www.ecb.europa.eu/stats/eurofxref/eurofxref-daily.xml",
   "base": "EUR",
-  "date": "2026-12-15",
+  "date": "2026-12-16",
   "rates": {
-    "USD": 1.0733,
-    "CNY": 7.1896
+    "USD": 1.0704,
+    "CNY": 7.1843
   },
   "pairs": {
-    "USD_CNY": 6.698593,
-    "CNY_USD": 0.149285
+    "USD_CNY": 6.71179,
+    "CNY_USD": 0.148992
   },
-  "generatedAt": "2026-12-16T13:12:40.959Z"
+  "generatedAt": "2026-12-17T08:05:31.460Z"
 }
